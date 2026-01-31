@@ -1,0 +1,226 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TripCanvas Operations Schema",
+  "description": "AI-generated operations that mutate Trip state",
+
+  "definitions": {
+    "Place": {
+      "type": "object",
+      "required": ["id", "name", "lat", "lng"],
+      "properties": {
+        "id": { "type": "string", "description": "Unique place identifier (from POI API)" },
+        "name": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "address": { "type": "string" },
+        "types": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
+    "Candidate": {
+      "type": "object",
+      "required": ["id", "place", "impact"],
+      "properties": {
+        "id": { "type": "string" },
+        "place": { "$ref": "#/definitions/Place" },
+        "thumbnail_url": { "type": "string", "format": "uri" },
+        "rating": { "type": "number", "minimum": 0, "maximum": 5 },
+        "rating_count": { "type": "integer", "minimum": 0 },
+        "open_now": { "type": "boolean" },
+        "badges": { "type": "array", "items": { "type": "string" } },
+        "impact": {
+          "type": "object",
+          "required": ["delta_minutes", "delta_km"],
+          "properties": {
+            "delta_minutes": { "type": "number", "description": "Detour time in minutes" },
+            "delta_km": { "type": "number", "description": "Detour distance in km" }
+          }
+        }
+      }
+    },
+
+    "Duration": {
+      "type": "string",
+      "pattern": "^\\+?\\d+[hm]$|^\\d+:\\d{2}$",
+      "description": "Duration like '+2h', '30m', or '1:30'"
+    },
+
+    "SlotType": {
+      "type": "string",
+      "enum": ["breakfast", "lunch", "dinner", "coffee", "fuel", "rest", "scenic", "attraction", "break", "custom"]
+    },
+
+    "ConstraintKey": {
+      "type": "string",
+      "enum": ["max_detour", "open_now", "night_safe", "has_parking", "family_friendly", "budget"]
+    }
+  },
+
+  "operations": {
+    "SET_ORIGIN": {
+      "description": "Set the trip starting point",
+      "properties": {
+        "type": { "const": "SET_ORIGIN" },
+        "place": { "$ref": "#/definitions/Place" }
+      },
+      "required": ["type", "place"]
+    },
+
+    "SET_DESTINATION": {
+      "description": "Set the trip ending point",
+      "properties": {
+        "type": { "const": "SET_DESTINATION" },
+        "place": { "$ref": "#/definitions/Place" }
+      },
+      "required": ["type", "place"]
+    },
+
+    "SET_START_TIME": {
+      "description": "Set when the trip starts",
+      "properties": {
+        "type": { "const": "SET_START_TIME" },
+        "time": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "time"]
+    },
+
+    "SET_ARRIVE_BY": {
+      "description": "Set target arrival time at destination",
+      "properties": {
+        "type": { "const": "SET_ARRIVE_BY" },
+        "time": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "time"]
+    },
+
+    "SET_CONSTRAINT": {
+      "description": "Set a trip constraint/preference",
+      "properties": {
+        "type": { "const": "SET_CONSTRAINT" },
+        "key": { "$ref": "#/definitions/ConstraintKey" },
+        "value": { "oneOf": [
+          { "type": "boolean" },
+          { "type": "number" },
+          { "type": "string" }
+        ]}
+      },
+      "required": ["type", "key", "value"]
+    },
+
+    "ADD_SLOT": {
+      "description": "Add a placeholder slot for a stop category",
+      "properties": {
+        "type": { "const": "ADD_SLOT" },
+        "slot_id": { "type": "string" },
+        "slot_type": { "$ref": "#/definitions/SlotType" },
+        "around": { "$ref": "#/definitions/Duration", "description": "Time offset from start" },
+        "duration": { "$ref": "#/definitions/Duration", "description": "Expected stop duration" },
+        "optional": { "type": "boolean", "default": false }
+      },
+      "required": ["type", "slot_id", "slot_type", "around"]
+    },
+
+    "SUGGEST_CANDIDATES": {
+      "description": "Provide A/B/C options for a slot",
+      "properties": {
+        "type": { "const": "SUGGEST_CANDIDATES" },
+        "slot_id": { "type": "string" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Candidate" },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "required": ["type", "slot_id", "candidates"]
+    },
+
+    "PREVIEW_CANDIDATE": {
+      "description": "Show preview of selecting a candidate",
+      "properties": {
+        "type": { "const": "PREVIEW_CANDIDATE" },
+        "slot_id": { "type": "string" },
+        "candidate_id": { "type": "string" }
+      },
+      "required": ["type", "slot_id", "candidate_id"]
+    },
+
+    "COMMIT_CANDIDATE": {
+      "description": "Confirm and apply a candidate selection",
+      "properties": {
+        "type": { "const": "COMMIT_CANDIDATE" },
+        "slot_id": { "type": "string" },
+        "candidate_id": { "type": "string" }
+      },
+      "required": ["type", "slot_id", "candidate_id"]
+    },
+
+    "REORDER_STOP": {
+      "description": "Move a stop to a different position in timeline",
+      "properties": {
+        "type": { "const": "REORDER_STOP" },
+        "stop_id": { "type": "string" },
+        "to_index": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["type", "stop_id", "to_index"]
+    },
+
+    "REMOVE_STOP": {
+      "description": "Remove a stop from the trip",
+      "properties": {
+        "type": { "const": "REMOVE_STOP" },
+        "stop_id": { "type": "string" }
+      },
+      "required": ["type", "stop_id"]
+    },
+
+    "LOCK_STOP": {
+      "description": "Lock a stop to prevent AI modifications",
+      "properties": {
+        "type": { "const": "LOCK_STOP" },
+        "stop_id": { "type": "string" },
+        "locked": { "type": "boolean" }
+      },
+      "required": ["type", "stop_id", "locked"]
+    },
+
+    "TOGGLE_OPTIONAL": {
+      "description": "Toggle a stop's optional status",
+      "properties": {
+        "type": { "const": "TOGGLE_OPTIONAL" },
+        "stop_id": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["type", "stop_id", "enabled"]
+    },
+
+    "REPLACE_STOP": {
+      "description": "Replace an existing stop with a new place",
+      "properties": {
+        "type": { "const": "REPLACE_STOP" },
+        "stop_id": { "type": "string" },
+        "new_place": { "$ref": "#/definitions/Place" }
+      },
+      "required": ["type", "stop_id", "new_place"]
+    }
+  },
+
+  "Transaction": {
+    "description": "A batch of operations applied atomically",
+    "type": "object",
+    "properties": {
+      "id": { "type": "string" },
+      "timestamp": { "type": "string", "format": "date-time" },
+      "operations": {
+        "type": "array",
+        "items": { "$ref": "#/operations" }
+      },
+      "confirmation": {
+        "type": "string",
+        "description": "1-line confirmation message for the user",
+        "maxLength": 100
+      }
+    },
+    "required": ["id", "operations"]
+  }
+}
